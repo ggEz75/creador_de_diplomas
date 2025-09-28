@@ -23,72 +23,91 @@ Este repositorio contiene una pequeña aplicación en Python (`index.py`) que ge
 ## Requisitos
 
 - Windows, macOS o Linux (la conversión via PowerPoint COM sólo aplica en Windows con MS Office instalado).
-- Python 3.8+ (se recomienda 3.10+).
+- Python 3.8+ (recomendado 3.10+).
+- Tkinter (incluido con la mayoría de instalaciones de Python en escritorio).
 
 Paquetes Python requeridos (instalación recomendada):
 
 ```powershell
 pip install python-pptx pandas
 # Para usar conversión vía PowerPoint en Windows (opcional, requiere MS Office instalado):
-pip install pywin32
-# Alternativa a pywin32 si preferís comtypes:
-pip install comtypes
+pip install pywin32 comtypes
+# Herramientas útiles para empaquetar y debug:
+pip install pyinstaller
 ```
 
-Para la conversión por LibreOffice, instalá LibreOffice y asegurate de que `soffice` esté en el PATH del sistema.
+El proyecto también usa módulos estándar: os, sys, threading, subprocess, shutil, platform, webbrowser, tkinter.
 
-Enlace de descarga de LibreOffice:
+## Cómo ejecutar en desarrollo
 
-- Página oficial: https://www.libreoffice.org/download/download/
-
-En Windows típicamente la ruta al ejecutable es:
-
-```
-C:\Program Files\LibreOffice\program\soffice.exe
-```
-
-Si no está en el PATH, añadí la carpeta `...\LibreOffice\program` al PATH o usá la ruta completa en el sistema.
-
-## Cómo ejecutar
-
-1. Instalar dependencias (PowerShell):
+1. Crear/activar un virtualenv (recomendado).
+2. Instalar dependencias (PowerShell):
 
 ```powershell
-pip install python-pptx pandas
-# Si usarás PowerPoint COM (Windows):
-pip install pywin32
+python -m pip install -r requirements.txt
 ```
 
-2. Iniciar la aplicación (desde la carpeta del proyecto):
+3. Ejecutar la aplicación desde la carpeta del proyecto (para ver errores en consola):
 
 ```powershell
 python .\index.py
 ```
 
-3. En la GUI: seleccionar Excel, plantilla PPTX y carpeta de salida. Pulsar "Generar presentaciones".
+Nota: cuando pruebes por primera vez, ejecuta desde la terminal para ver trazas y errores (no con doble clic).
 
-## Notas y recomendaciones
+## Construir un ejecutable con PyInstaller
 
-- Asegurate de que los encabezados en el Excel estén en la primera fila, y los datos comiencen en la fila 2.
-- Evitá caracteres inválidos en el nombre del archivo (el programa filtra automáticamente los caracteres prohibidos de Windows como `\\/:*?"<>|`).
-- Si hay muchas presentaciones, la conversión puede tardar (especialmente si se usa PowerPoint COM, porque abre PowerPoint por cada archivo). Si necesitás rendimiento, puedo agregar ejecución en paralelo o mejorar la estrategia de conversión.
-- Si LibreOffice no está instalado o `soffice` no está en el PATH, la conversión por ese método fallará; en ese caso el programa mostrará una advertencia y conservará los `.pptx` que no se pudieron convertir.
+Recomendación: primero generar con consola visible para depurar; después crear la versión sin consola.
 
-## Mensajes y errores comunes
+Comando sugerido (Windows — añade icono y datos):
 
-- "No se pudo leer el Excel": Revisa que el archivo esté bien formado y en formato `.xlsx`.
-- "No se pudo convertir ... a PDF": Puede faltar LibreOffice o PowerPoint no disponible; revisá que `soffice` esté en PATH o instalá `pywin32` si tenés Office.
-- "No se pudo eliminar ...": Problema de permisos o el archivo está abierto por otro proceso. Cerrá PowerPoint/visor de PDFs y volvé a intentar.
+```powershell
+# Probar con consola (útil para ver errores)
+pyinstaller --onefile --add-data "icono.ico;." --hidden-import=win32com --hidden-import=comtypes index.py
 
-## Posibles mejoras
+# Cuando esté listo, crear sin consola
+pyinstaller --noconsole --onefile --add-data "icono.ico;." --hidden-import=win32com --hidden-import=comtypes --icon=icono.ico index.py
+```
 
-- Agregar una opción en la UI para elegir el método de conversión (PowerPoint / LibreOffice / automático).
-- Añadir un log (archivo) con detalle de cada conversión y eliminación.
-- Paralelizar conversiones para acelerar el proceso en máquinas con múltiples núcleos.
+Notas:
+- El separador en --add-data en Windows es `;` (en macOS/Linux es `:`).
+- Agregar `--hidden-import=win32com` y `--hidden-import=comtypes` evita que PyInstaller omita imports dinámicos usados por COM.
+- Para incluir plantillas u otros recursos (p. ej. `plantilla.pptx`), añadir `--add-data "ruta\plantilla.pptx;."`.
+
+Uso de resource_path():
+- El código incluye un helper resource_path(relative_path) que localiza recursos tanto en desarrollo como cuando la app está empaquetada por PyInstaller (sys._MEIPASS). Asegurate de cargar iconos/plantillas usando resource_path("icono.ico") o de incluirlos con --add-data al empaquetar.
+
+## Interfaz y comportamiento
+
+- La app ejecuta la generación y conversión en un hilo separado y actualiza una barra de progreso en la UI (por eso requerimos tkinter y threading).
+- La conversión por PowerPoint usa pywin32/comtypes y requiere que PowerPoint esté instalado y accesible.
+- La conversión por LibreOffice requiere que `soffice` esté instalado y accesible en el PATH (o usar ruta absoluta).
+
+## Troubleshooting rápido
+
+- Pylance/VSCode marca import missing para `pptx` o `comtypes`: instalá las dependencias en el intérprete que usa VS Code (Python: Select Interpreter).
+- Si la app no inicia: ejecutá `python index.py` en terminal y pegá el traceback.
+- Si PowerPoint COM falla: instalá `pywin32` y reiniciá el intérprete; como fallback usa LibreOffice.
+- Si LibreOffice no convierte: comprobá que `soffice` está en PATH o que la ruta usada es correcta. Para diagnóstico, ejecutá `soffice --version` en terminal.
+- Al empaquetar con PyInstaller, probar primero sin `--noconsole` y revisar la salida/traza.
+
+## Buenas prácticas al publicar en GitHub
+
+- No subir carpetas generadas por PyInstaller (`dist/`, `build/`) ni binarios al tree principal. Usar GitHub Releases para distribuir ejecutables.
+- Añadir `.gitignore` (ya incluido).
+- Añadir `LICENSE` (p. ej. MIT) y `requirements.txt`.
+- No incluir datos sensibles ni rutas absolutas en el repo.
+
+## Posibles mejoras (ya listadas en el código)
+
+- Añadir opción UI para elegir método de conversión (PowerPoint / LibreOffice / automático).
+- Guardar logs en archivo con detalle de conversiones y eliminaciones.
+- Soporte para paralelizar conversiones si el volumen es grande.
+- Validaciones adicionales en nombres y contenido del Excel.
 
 ## Contribuciones
 
-Pull requests bienvenidas. Abre un issue si encontrás un bug o querés una mejora.
+Pull requests y issues son bienvenidos. Incluí trazas y pasos para reproducir cualquier bug.
 
 ## Licencia
 
